@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="55%" stop-color="#0b1324" />
+      <stop offset="100%" stop-color="#020617" />
+    </linearGradient>
+    <radialGradient id="sunGlow" cx="72%" cy="24%" r="36%">
+      <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.55" />
+      <stop offset="55%" stop-color="#f59e0b" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="roofGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="52%" stop-color="#0ea5e9" />
+      <stop offset="100%" stop-color="#f97316" />
+    </linearGradient>
+    <linearGradient id="wallLeft" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1e293b" />
+      <stop offset="100%" stop-color="#0f172a" />
+    </linearGradient>
+    <linearGradient id="wallRight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#334155" />
+      <stop offset="100%" stop-color="#1e293b" />
+    </linearGradient>
+    <linearGradient id="thermalBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="50%" stop-color="#34d399" />
+      <stop offset="100%" stop-color="#f97316" />
+    </linearGradient>
+  </defs>
+
+  <!-- Fond sombre plein (Apple ajoute son propre masque arrondi sur iPadOS/macOS) -->
+  <rect width="512" height="512" fill="url(#bg)" />
+  <rect width="512" height="512" fill="url(#sunGlow)" />
+
+  <!-- Soleil / PV en haut à droite -->
+  <circle cx="372" cy="126" r="34" fill="#fbbf24" opacity="0.92" />
+  <circle cx="372" cy="126" r="48" fill="none" stroke="#fbbf24" stroke-width="4" stroke-opacity="0.35" stroke-dasharray="10 10" />
+
+  <!-- Maison isométrique 3D -->
+  <!-- Mur gauche -->
+  <polygon points="104,254 256,318 256,422 104,358" fill="url(#wallLeft)" stroke="#38bdf8" stroke-width="5" stroke-linejoin="round" />
+  <!-- Mur droit -->
+  <polygon points="256,318 408,254 408,358 256,422" fill="url(#wallRight)" stroke="#f97316" stroke-width="5" stroke-linejoin="round" />
+
+  <!-- Fenêtres lumineuses -->
+  <polygon points="138,292 178,309 178,349 138,332" fill="#38bdf8" fill-opacity="0.85" />
+  <polygon points="196,316 232,331 232,371 196,356" fill="#34d399" fill-opacity="0.85" />
+  <polygon points="282,331 324,313 324,355 282,373" fill="#fbbf24" fill-opacity="0.9" />
+  <polygon points="344,304 380,289 380,331 344,346" fill="#fb923c" fill-opacity="0.88" />
+
+  <!-- Toiture 3D avec pan solaire -->
+  <polygon points="256,136 84,244 256,312 428,244" fill="url(#roofGrad)" stroke="#f8fafc" stroke-width="6" stroke-linejoin="round" />
+  <!-- Panneau PV stylisé sur le toit -->
+  <polygon points="266,166 364,226 322,248 224,188" fill="#0f172a" fill-opacity="0.72" stroke="#38bdf8" stroke-width="3.5" stroke-linejoin="round" />
+  <line x1="256" y1="208" x2="354" y2="237" stroke="#38bdf8" stroke-width="2" stroke-opacity="0.55" />
+  <line x1="295" y1="184" x2="254" y2="206" stroke="#38bdf8" stroke-width="2" stroke-opacity="0.55" />
+  <line x1="328" y1="204" x2="288" y2="226" stroke="#38bdf8" stroke-width="2" stroke-opacity="0.55" />
+
+  <!-- Barre thermique de signature en bas -->
+  <rect x="112" y="446" width="288" height="14" rx="7" fill="url(#thermalBar)" />
+</svg>
