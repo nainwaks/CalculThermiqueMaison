@@ -30,6 +30,8 @@ export const TopBar: React.FC = () => {
     activeScenarioId,
     activeTab,
     customMaterials,
+    pacSimPrefs,
+    pvViewPrefs,
     historyPast,
     historyFuture,
     undo,
@@ -83,11 +85,14 @@ export const TopBar: React.FC = () => {
 
   const handleExport = () => {
     const payload = {
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       projectName,
+      activeScenarioId,
       scenarios,
       customMaterials,
+      pacSimPrefs,
+      pvViewPrefs,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);

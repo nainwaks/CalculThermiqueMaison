@@ -72,9 +72,11 @@ export const PacHardwareTab: React.FC<Props> = ({
   onSelect,
   onUpdateLayout,
 }) => {
-  const { updateHeatPump } = useHouseStore();
-  const [selectedBrand, setSelectedBrand] = useState<PacBrand>('daikin');
-  const [tier, setTier] = useState<HardwareTier>('balanced');
+  const { updateHeatPump, pacSimPrefs, updatePacSimPrefs } = useHouseStore();
+  const selectedBrand: PacBrand = pacSimPrefs.selectedBrand;
+  const setSelectedBrand = (brand: PacBrand) => updatePacSimPrefs({ selectedBrand: brand });
+  const tier: HardwareTier = pacSimPrefs.hardwareTier;
+  const setTier = (nextTier: HardwareTier) => updatePacSimPrefs({ hardwareTier: nextTier });
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const daikinRec = useMemo(

@@ -40,11 +40,21 @@ function fmtInt(n: number): string {
 
 export const MonthlyPvPanel: React.FC<Props> = ({ scenario, customMaterials }) => {
   const updateHeatPump = useHouseStore((s) => s.updateHeatPump);
-  const [opts, setOpts] = useState<MonthlyPvOptions>(DEFAULT_MONTHLY_PV_OPTIONS);
-  const [chartMode, setChartMode] = useState<ChartMode>('duel');
-  const [showSurplusInChart, setShowSurplusInChart] = useState(false);
+  const updateMonthlyPvOptions = useHouseStore((s) => s.updateMonthlyPvOptions);
+  const pvViewPrefs = useHouseStore((s) => s.pvViewPrefs);
+  const updatePvViewPrefs = useHouseStore((s) => s.updatePvViewPrefs);
+
+  const opts: MonthlyPvOptions = useMemo(
+    () => ({ ...DEFAULT_MONTHLY_PV_OPTIONS, ...(scenario.monthlyPvOptions ?? {}) }),
+    [scenario.monthlyPvOptions]
+  );
+  const chartMode: ChartMode = pvViewPrefs.chartMode;
+  const setChartMode = (mode: ChartMode) => updatePvViewPrefs({ chartMode: mode });
+  const showSurplusInChart = pvViewPrefs.showSurplusInChart;
+  const setShowSurplusInChart = (val: boolean) => updatePvViewPrefs({ showSurplusInChart: val });
+  const peakChartMode = pvViewPrefs.peakChartMode;
+  const setPeakChartMode = (mode: 'pac' | 'gas') => updatePvViewPrefs({ peakChartMode: mode });
   const [hoveredMonth, setHoveredMonth] = useState<number | null>(null);
-  const [peakChartMode, setPeakChartMode] = useState<'pac' | 'gas'>('pac');
   const [hoveredPeakMonth, setHoveredPeakMonth] = useState<number | null>(null);
 
   const analysis = useMemo(
@@ -52,8 +62,7 @@ export const MonthlyPvPanel: React.FC<Props> = ({ scenario, customMaterials }) =
     [scenario, customMaterials, opts]
   );
 
-  const updateOpts = (patch: Partial<MonthlyPvOptions>) =>
-    setOpts((prev) => ({ ...prev, ...patch }));
+  const updateOpts = (patch: Partial<MonthlyPvOptions>) => updateMonthlyPvOptions(patch);
 
   const handleExportCsv = () => {
     const csv = buildMonthlyPvCsv(scenario.name, analysis);

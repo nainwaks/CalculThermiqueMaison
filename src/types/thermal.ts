@@ -1,4 +1,5 @@
 import type { PacLayoutConfig } from './pacLayout';
+import type { MonthlyPvOptions } from '../engine/monthlyEnergyPv';
 
 export type MaterialCategory =
   | 'structure'
@@ -294,6 +295,8 @@ export interface HouseScenario {
   heatPump: HeatPumpConfig;
   /** Configuration optionnelle de l'onglet Implantation PAC Air-Air (RDC / R+1) */
   pacLayout?: PacLayoutConfig;
+  /** Configuration optionnelle de l'onglet Conso & PV (kWc, batterie, abonnements, tarifs…) */
+  monthlyPvOptions?: Partial<MonthlyPvOptions>;
 }
 
 export type ViewColorMode = 'architectural' | 'heat_loss' | 'phase_shift';

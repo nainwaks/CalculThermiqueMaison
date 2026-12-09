@@ -45,25 +45,62 @@ interface Props {
 }
 
 export const PacLayoutTab: React.FC<Props> = ({ scenario, report }) => {
-  const { setPacLayout, updatePacLayout } = useHouseStore();
+  const { setPacLayout, updatePacLayout, pacSimPrefs, updatePacSimPrefs } = useHouseStore();
 
-  const [floorIndex, setFloorIndex] = useState<FloorIndex>(0);
   const [selected, setSelected] = useState<PacSelectedItem>(null);
   const [toolMode, setToolMode] = useState<PacCanvasToolMode>('select');
   const [wallThreshold, setWallThreshold] = useState<number>(155);
-  const [alignWith3DCompass, setAlignWith3DCompass] = useState(false);
-  const [roomOverlay, setRoomOverlay] = useState<RoomColorOverlay>('usage');
-  const [airflowMode, setAirflowMode] = useState<'off' | AirflowSeasonMode | 'summer_free'>('winter');
-  const [doorsOpen, setDoorsOpen] = useState<boolean>(true);
-  const [shuttersClosed, setShuttersClosed] = useState<boolean>(true);
-  const [heatwaveDuration, setHeatwaveDuration] = useState<SummerHeatwaveDuration>('short_peak');
-  const [summerNightMinC, setSummerNightMinC] = useState<number>(22);
-  const [enableStackEffect, setEnableStackEffect] = useState<boolean>(false);
-  const [animateFlows, setAnimateFlows] = useState<boolean>(false);
-  const [showBlueprint, setShowBlueprint] = useState(false);
-  const [showVmcFlow, setShowVmcFlow] = useState(true);
-  const [showCones, setShowCones] = useState(true);
-  const [showPipes, setShowPipes] = useState(true);
+
+  const {
+    floorIndex,
+    alignWith3DCompass,
+    roomOverlay,
+    airflowMode,
+    doorsOpen,
+    shuttersClosed,
+    heatwaveDuration,
+    summerNightMinC,
+    enableStackEffect,
+    animateFlows,
+    showBlueprint,
+    showVmcFlow,
+    showCones,
+    showPipes,
+  } = pacSimPrefs;
+
+  const setFloorIndex = (v: FloorIndex) => updatePacSimPrefs({ floorIndex: v });
+  const setAlignWith3DCompass = (u: boolean | ((prev: boolean) => boolean)) =>
+    updatePacSimPrefs({
+      alignWith3DCompass: typeof u === 'function' ? u(alignWith3DCompass) : u,
+    });
+  const setRoomOverlay = (v: RoomColorOverlay) => updatePacSimPrefs({ roomOverlay: v });
+  const setAirflowMode = (v: 'off' | AirflowSeasonMode | 'summer_free') =>
+    updatePacSimPrefs({ airflowMode: v });
+  const setDoorsOpen = (u: boolean | ((prev: boolean) => boolean)) =>
+    updatePacSimPrefs({ doorsOpen: typeof u === 'function' ? u(doorsOpen) : u });
+  const setShuttersClosed = (u: boolean | ((prev: boolean) => boolean)) =>
+    updatePacSimPrefs({ shuttersClosed: typeof u === 'function' ? u(shuttersClosed) : u });
+  const setHeatwaveDuration = (
+    u: SummerHeatwaveDuration | ((prev: SummerHeatwaveDuration) => SummerHeatwaveDuration)
+  ) =>
+    updatePacSimPrefs({
+      heatwaveDuration: typeof u === 'function' ? u(heatwaveDuration) : u,
+    });
+  const setSummerNightMinC = (v: number) => updatePacSimPrefs({ summerNightMinC: v });
+  const setEnableStackEffect = (u: boolean | ((prev: boolean) => boolean)) =>
+    updatePacSimPrefs({
+      enableStackEffect: typeof u === 'function' ? u(enableStackEffect) : u,
+    });
+  const setAnimateFlows = (u: boolean | ((prev: boolean) => boolean)) =>
+    updatePacSimPrefs({ animateFlows: typeof u === 'function' ? u(animateFlows) : u });
+  const setShowBlueprint = (u: boolean | ((prev: boolean) => boolean)) =>
+    updatePacSimPrefs({ showBlueprint: typeof u === 'function' ? u(showBlueprint) : u });
+  const setShowVmcFlow = (u: boolean | ((prev: boolean) => boolean)) =>
+    updatePacSimPrefs({ showVmcFlow: typeof u === 'function' ? u(showVmcFlow) : u });
+  const setShowCones = (u: boolean | ((prev: boolean) => boolean)) =>
+    updatePacSimPrefs({ showCones: typeof u === 'function' ? u(showCones) : u });
+  const setShowPipes = (u: boolean | ((prev: boolean) => boolean)) =>
+    updatePacSimPrefs({ showPipes: typeof u === 'function' ? u(showPipes) : u });
 
   // Initialiser le pacLayout par défaut s'il n'existe pas encore sur ce scénario
   const layout = useMemo(

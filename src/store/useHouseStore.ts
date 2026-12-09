@@ -17,11 +17,66 @@ import {
   ViewColorMode,
   VolumeAnchor,
 } from '../types/thermal';
-import type { PacLayoutConfig } from '../types/pacLayout';
+import type { FloorIndex, PacLayoutConfig } from '../types/pacLayout';
+import type { MonthlyPvOptions } from '../engine/monthlyEnergyPv';
+import type { AirflowSeasonMode, SummerHeatwaveDuration } from '../engine/airflowSimulation';
+import type { HardwareTier, PacBrand } from '../data/pacHardwareCatalog';
 import { createNewVolume, HOUSE_TEMPLATES, uid } from '../data/presets';
 import { computeVolumeGeometry, reconcileAnchoredVolumes } from '../engine/geometry';
 
 export type ActiveTab = 'studio' | 'report' | 'compare' | 'pac_layout' | 'monthly_pv';
+export type PvChartMode = 'duel' | 'source_pac' | 'source_gas' | 'pac_clim' | 'gas_clim';
+export type RoomColorOverlayPref = 'usage' | 'winter' | 'summer';
+
+export interface PacSimPrefs {
+  floorIndex: FloorIndex;
+  alignWith3DCompass: boolean;
+  roomOverlay: RoomColorOverlayPref;
+  airflowMode: 'off' | AirflowSeasonMode | 'summer_free';
+  doorsOpen: boolean;
+  shuttersClosed: boolean;
+  heatwaveDuration: SummerHeatwaveDuration;
+  summerNightMinC: number;
+  enableStackEffect: boolean;
+  animateFlows: boolean;
+  showBlueprint: boolean;
+  showVmcFlow: boolean;
+  showCones: boolean;
+  showPipes: boolean;
+  selectedBrand: PacBrand;
+  hardwareTier: HardwareTier;
+}
+
+export const DEFAULT_PAC_SIM_PREFS: PacSimPrefs = {
+  floorIndex: 0,
+  alignWith3DCompass: false,
+  roomOverlay: 'usage',
+  airflowMode: 'winter',
+  doorsOpen: true,
+  shuttersClosed: true,
+  heatwaveDuration: 'short_peak',
+  summerNightMinC: 22,
+  enableStackEffect: false,
+  animateFlows: false,
+  showBlueprint: false,
+  showVmcFlow: true,
+  showCones: true,
+  showPipes: true,
+  selectedBrand: 'daikin',
+  hardwareTier: 'balanced',
+};
+
+export interface PvViewPrefs {
+  chartMode: PvChartMode;
+  showSurplusInChart: boolean;
+  peakChartMode: 'pac' | 'gas';
+}
+
+export const DEFAULT_PV_VIEW_PREFS: PvViewPrefs = {
+  chartMode: 'duel',
+  showSurplusInChart: false,
+  peakChartMode: 'pac',
+};
 
 export interface HistorySnapshot {
   scenarios: HouseScenario[];
@@ -39,6 +94,10 @@ interface HouseStoreState {
   showLabels3D: boolean;
   transparentRoof: boolean;
   activeTab: ActiveTab;
+  /** Préférences d'affichage et simulation persistées pour Implantation PAC */
+  pacSimPrefs: PacSimPrefs;
+  /** Préférences graphiques persistées pour Conso & PV */
+  pvViewPrefs: PvViewPrefs;
   /** Pile d'historique en mémoire (non persistée dans localStorage) */
   historyPast: HistorySnapshot[];
   historyFuture: HistorySnapshot[];
@@ -118,6 +177,11 @@ interface HouseStoreState {
   // Implantation PAC Air-Air (plan 2D RDC / R+1)
   setPacLayout: (layout: PacLayoutConfig) => void;
   updatePacLayout: (updater: (current: PacLayoutConfig) => PacLayoutConfig) => void;
+  updatePacSimPrefs: (patch: Partial<PacSimPrefs>) => void;
+
+  // Conso & PV (par scénario + préférences graphiques)
+  updateMonthlyPvOptions: (patch: Partial<MonthlyPvOptions>) => void;
+  updatePvViewPrefs: (patch: Partial<PvViewPrefs>) => void;
 
   // Matériaux personnalisés
   addCustomMaterial: (mat: Omit<MaterialDef, 'id' | 'isCustom'>) => string;
@@ -190,6 +254,8 @@ export const useHouseStore = create<HouseStoreState>()(
       showLabels3D: true,
       transparentRoof: false,
       activeTab: 'studio',
+      pacSimPrefs: { ...DEFAULT_PAC_SIM_PREFS },
+      pvViewPrefs: { ...DEFAULT_PV_VIEW_PREFS },
       historyPast: [],
       historyFuture: [],
 
@@ -317,15 +383,32 @@ export const useHouseStore = create<HouseStoreState>()(
           if (!parsed || !Array.isArray(parsed.scenarios) || parsed.scenarios.length === 0) {
             return { ok: false, error: 'Format JSON invalide (champ scenarios manquant).' };
           }
+          const importedActiveId =
+            typeof parsed.activeScenarioId === 'string' &&
+            parsed.scenarios.some((s: HouseScenario) => s.id === parsed.activeScenarioId)
+              ? parsed.activeScenarioId
+              : parsed.scenarios[0].id;
+          const activeScen =
+            parsed.scenarios.find((s: HouseScenario) => s.id === importedActiveId) ??
+            parsed.scenarios[0];
           set((state) => ({
             ...withHistoryPush(state, true),
             projectName: parsed.projectName || 'Projet importé',
             scenarios: parsed.scenarios,
-            activeScenarioId: parsed.scenarios[0].id,
-            compareScenarioId: parsed.scenarios[1]?.id ?? null,
+            activeScenarioId: importedActiveId,
+            compareScenarioId:
+              parsed.scenarios.find((s: HouseScenario) => s.id !== importedActiveId)?.id ?? null,
             customMaterials: Array.isArray(parsed.customMaterials) ? parsed.customMaterials : [],
-            selection: parsed.scenarios[0].volumes?.[0]
-              ? { kind: 'surface', volumeId: parsed.scenarios[0].volumes[0].id, slot: 'wall_south' }
+            pacSimPrefs:
+              parsed.pacSimPrefs && typeof parsed.pacSimPrefs === 'object'
+                ? { ...DEFAULT_PAC_SIM_PREFS, ...parsed.pacSimPrefs }
+                : state.pacSimPrefs,
+            pvViewPrefs:
+              parsed.pvViewPrefs && typeof parsed.pvViewPrefs === 'object'
+                ? { ...DEFAULT_PV_VIEW_PREFS, ...parsed.pvViewPrefs }
+                : state.pvViewPrefs,
+            selection: activeScen.volumes?.[0]
+              ? { kind: 'surface', volumeId: activeScen.volumes[0].id, slot: 'wall_south' }
               : { kind: 'global' },
           }));
           return { ok: true };
@@ -748,6 +831,24 @@ export const useHouseStore = create<HouseStoreState>()(
           })
         ),
 
+      updatePacSimPrefs: (patch) =>
+        set((state) => ({
+          pacSimPrefs: { ...state.pacSimPrefs, ...patch },
+        })),
+
+      updateMonthlyPvOptions: (patch) =>
+        set((state) =>
+          mutateActiveScenario(state, (s) => ({
+            ...s,
+            monthlyPvOptions: { ...(s.monthlyPvOptions ?? {}), ...patch },
+          }))
+        ),
+
+      updatePvViewPrefs: (patch) =>
+        set((state) => ({
+          pvViewPrefs: { ...state.pvViewPrefs, ...patch },
+        })),
+
       addCustomMaterial: (mat) => {
         const id = uid('mat_custom');
         set((state) => ({
@@ -764,7 +865,43 @@ export const useHouseStore = create<HouseStoreState>()(
         activeScenarioId: state.activeScenarioId,
         compareScenarioId: state.compareScenarioId,
         customMaterials: state.customMaterials,
+        activeTab: state.activeTab,
+        viewColorMode: state.viewColorMode,
+        showLabels3D: state.showLabels3D,
+        transparentRoof: state.transparentRoof,
+        pacSimPrefs: state.pacSimPrefs,
+        pvViewPrefs: state.pvViewPrefs,
       }),
+      merge: (persistedState, currentState) => {
+        const p = (persistedState ?? {}) as Partial<HouseStoreState>;
+        const mergedScenarios =
+          Array.isArray(p.scenarios) && p.scenarios.length > 0
+            ? p.scenarios
+            : currentState.scenarios;
+        const activeId =
+          p.activeScenarioId && mergedScenarios.some((s) => s.id === p.activeScenarioId)
+            ? p.activeScenarioId
+            : mergedScenarios[0].id;
+        const activeScen = mergedScenarios.find((s) => s.id === activeId) ?? mergedScenarios[0];
+        const firstVolId = activeScen.volumes?.[0]?.id;
+        return {
+          ...currentState,
+          ...p,
+          scenarios: mergedScenarios,
+          activeScenarioId: activeId,
+          selection: firstVolId
+            ? { kind: 'surface', volumeId: firstVolId, slot: 'wall_south' }
+            : { kind: 'global' },
+          pacSimPrefs: {
+            ...DEFAULT_PAC_SIM_PREFS,
+            ...(p.pacSimPrefs ?? {}),
+          },
+          pvViewPrefs: {
+            ...DEFAULT_PV_VIEW_PREFS,
+            ...(p.pvViewPrefs ?? {}),
+          },
+        };
+      },
     }
   )
 );
