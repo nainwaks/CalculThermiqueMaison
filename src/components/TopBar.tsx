@@ -1,7 +1,8 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
   Box,
+  Check,
   Copy,
   Download,
   FileText,
@@ -9,11 +10,13 @@ import {
   GitCompare,
   Home,
   LayoutGrid,
+  Pencil,
   Redo2,
   Sun,
   Trash2,
   Undo2,
   Upload,
+  X,
 } from 'lucide-react';
 import { HOUSE_TEMPLATES } from '../data/presets';
 import { ActiveTab, useHouseStore } from '../store/useHouseStore';
@@ -35,13 +38,48 @@ export const TopBar: React.FC = () => {
     setActiveScenario,
     duplicateScenario,
     deleteScenario,
+    renameScenario,
     loadTemplate,
     importProjectJson,
   } = useHouseStore();
 
   const [showTemplates, setShowTemplates] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [renameDraft, setRenameDraft] = useState('');
+  const renameInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const activeScenario = scenarios.find((s) => s.id === activeScenarioId) ?? scenarios[0];
+
+  useEffect(() => {
+    setIsRenaming(false);
+  }, [activeScenarioId]);
+
+  useEffect(() => {
+    if (isRenaming) {
+      renameInputRef.current?.focus();
+      renameInputRef.current?.select();
+    }
+  }, [isRenaming]);
+
+  const startRenaming = () => {
+    if (!activeScenario) return;
+    setRenameDraft(activeScenario.name);
+    setIsRenaming(true);
+  };
+
+  const commitRename = () => {
+    const trimmed = renameDraft.trim();
+    if (trimmed && activeScenario && trimmed !== activeScenario.name) {
+      renameScenario(activeScenario.id, trimmed);
+    }
+    setIsRenaming(false);
+  };
+
+  const cancelRename = () => {
+    setIsRenaming(false);
+  };
 
   const handleExport = () => {
     const payload = {
@@ -158,39 +196,90 @@ export const TopBar: React.FC = () => {
         {/* Sélecteur de scénario actif */}
         <div className="flex items-center gap-1 bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1">
           <span className="text-[11px] text-slate-400 hidden sm:inline">Scénario :</span>
-          <select
-            value={activeScenarioId}
-            onChange={(e) => setActiveScenario(e.target.value)}
-            className="bg-transparent text-xs font-semibold text-sky-300 focus:outline-none max-w-[175px]"
-          >
-            {scenarios.map((s) => (
-              <option key={s.id} value={s.id} className="bg-slate-900 text-slate-100">
-                {s.name}
-              </option>
-            ))}
-          </select>
+          {isRenaming ? (
+            <>
+              <input
+                ref={renameInputRef}
+                type="text"
+                value={renameDraft}
+                onChange={(e) => setRenameDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    commitRename();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    cancelRename();
+                  }
+                }}
+                aria-label="Nouveau nom du scénario"
+                className="bg-slate-950 border border-sky-500/70 rounded px-1.5 py-0.5 text-xs font-semibold text-white focus:outline-none w-40"
+              />
+              <button
+                type="button"
+                onClick={commitRename}
+                title="Valider le nouveau nom"
+                className="p-1 rounded hover:bg-slate-800 text-emerald-400 hover:text-emerald-300 transition-colors"
+              >
+                <Check className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={cancelRename}
+                title="Annuler"
+                className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </>
+          ) : (
+            <>
+              <select
+                value={activeScenarioId}
+                onChange={(e) => setActiveScenario(e.target.value)}
+                className="bg-transparent text-xs font-semibold text-sky-300 focus:outline-none max-w-[175px]"
+              >
+                {scenarios.map((s) => (
+                  <option key={s.id} value={s.id} className="bg-slate-900 text-slate-100">
+                    {s.name}
+                  </option>
+                ))}
+              </select>
 
-          <button
-            onClick={() =>
-              duplicateScenario(
-                activeScenarioId,
-                `Variante ${scenarios.length + 1}`
-              )
-            }
-            title="Dupliquer ce scénario pour simuler une rénovation"
-            className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-sky-300 transition-colors"
-          >
-            <Copy className="w-3.5 h-3.5" />
-          </button>
+              <button
+                type="button"
+                onClick={startRenaming}
+                title="Renommer ce scénario"
+                className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-sky-300 transition-colors"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+              </button>
 
-          {scenarios.length > 1 && (
-            <button
-              onClick={() => deleteScenario(activeScenarioId)}
-              title="Supprimer ce scénario"
-              className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-rose-400 transition-colors"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
+              <button
+                type="button"
+                onClick={() =>
+                  duplicateScenario(
+                    activeScenarioId,
+                    `Variante ${scenarios.length + 1}`
+                  )
+                }
+                title="Dupliquer ce scénario pour simuler une rénovation"
+                className="p-1 rounded hover:bg-slate-800 text-slate-300 hover:text-sky-300 transition-colors"
+              >
+                <Copy className="w-3.5 h-3.5" />
+              </button>
+
+              {scenarios.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => deleteScenario(activeScenarioId)}
+                  title="Supprimer ce scénario"
+                  className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-rose-400 transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </>
           )}
         </div>
 
