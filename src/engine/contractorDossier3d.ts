@@ -1105,7 +1105,7 @@ export function captureHouse3DViews(
   // Tentative de rendu WebGL Three.js haute qualité (navigateur uniquement)
   let renderer: THREE.WebGLRenderer | null = null;
   const imgW = 840;
-  const imgH = 510;
+  const imgH = 480;
 
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     try {
@@ -1261,27 +1261,85 @@ export function captureHouse3DViews(
   }
 
   const results: Captured3DView[] = [];
-  const { center, radius } = model.bounds;
-  const targetVec = new THREE.Vector3(...center);
+  const { center } = model.bounds;
+
+  // Tous les sommets réels de la maison (plus précis qu'une boîte englobante AABB pour les maisons en L / orientées)
+  const houseVertices: Array<[number, number, number]> = [];
+  for (const poly of model.polygons) {
+    for (const pt of poly.pts) {
+      houseVertices.push(pt);
+    }
+  }
+  if (houseVertices.length === 0) {
+    houseVertices.push(center);
+  }
 
   for (const spec of viewSpecs) {
-    const fallback = renderHouse3DFallbackSvg(model, spec.azDeg, spec.elDeg, spec.showPins);
+    const fallback = renderHouse3DFallbackSvg(model, spec.azDeg, spec.elDeg, spec.showPins, 560, 320);
     let imageDataUrl: string | null = null;
     let pins = fallback.pins;
 
     if (renderer && scene) {
       try {
         const aspect = imgW / imgH;
-        const fov = spec.isFacade ? 24 : 34;
+        const fov = spec.isFacade ? 24 : 30;
+        const vFovRad = (fov * Math.PI) / 180;
+        const tanHalfV = Math.tan(vFovRad / 2);
+        const tanHalfH = tanHalfV * aspect;
         const camera = new THREE.PerspectiveCamera(fov, aspect, 0.2, 250);
-        const { forward } = buildCameraBasis(spec.azDeg, spec.elDeg);
-        const dist = (radius * (spec.isFacade ? 1.55 : 1.48)) / Math.sin(((fov / 2) * Math.PI) / 180);
+        const { forward, right, up } = buildCameraBasis(spec.azDeg, spec.elDeg);
+
+        // 1. Calcul du centre exact des sommets réels dans le plan caméra (u, v) pour centrer parfaitement la maison (même en L)
+        let minU = Infinity;
+        let maxU = -Infinity;
+        let minV = Infinity;
+        let maxV = -Infinity;
+        for (const v of houseVertices) {
+          const rel: [number, number, number] = [
+            v[0] - center[0],
+            v[1] - center[1],
+            v[2] - center[2],
+          ];
+          const u = dot3(rel, right);
+          const wv = dot3(rel, up);
+          if (u < minU) minU = u;
+          if (u > maxU) maxU = u;
+          if (wv < minV) minV = wv;
+          if (wv > maxV) maxV = wv;
+        }
+        const shiftU = (minU + maxU) / 2;
+        const shiftV = (minV + maxV) / 2;
+        const viewCenter: [number, number, number] = [
+          center[0] + right[0] * shiftU + up[0] * shiftV,
+          center[1] + right[1] * shiftU + up[1] * shiftV,
+          center[2] + right[2] * shiftU + up[2] * shiftV,
+        ];
+
+        // 2. Distance caméra exacte par sommet pour que la maison remplisse ~82% du cadre (avec marge pour les badges O1..On)
+        const fillH = spec.isFacade ? 0.78 : 0.84;
+        const fillV = spec.isFacade ? 0.74 : 0.80;
+        let dist = 4;
+        for (const v of houseVertices) {
+          const rel: [number, number, number] = [
+            v[0] - viewCenter[0],
+            v[1] - viewCenter[1],
+            v[2] - viewCenter[2],
+          ];
+          const u = Math.abs(dot3(rel, right));
+          const wv = Math.abs(dot3(rel, up));
+          const depth = dot3(rel, forward);
+          const reqH = depth + u / (fillH * tanHalfH);
+          const reqV = depth + wv / (fillV * tanHalfV);
+          if (reqH > dist) dist = reqH;
+          if (reqV > dist) dist = reqV;
+        }
+
         camera.position.set(
-          center[0] + forward[0] * dist,
-          center[1] + forward[1] * dist,
-          center[2] + forward[2] * dist
+          viewCenter[0] + forward[0] * dist,
+          viewCenter[1] + forward[1] * dist,
+          viewCenter[2] + forward[2] * dist
         );
-        camera.lookAt(targetVec);
+        camera.lookAt(new THREE.Vector3(...viewCenter));
         camera.updateMatrixWorld();
         camera.updateProjectionMatrix();
 
@@ -1314,7 +1372,7 @@ export function captureHouse3DViews(
               }
             }
           }
-          pins = spreadPins(rawPins, 5.8);
+          pins = spreadPins(rawPins, 6.8);
         } else {
           pins = [];
         }

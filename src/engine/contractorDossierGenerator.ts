@@ -277,12 +277,17 @@ export function renderBlankFloorPlanSvg(
     maxZ = 5;
   }
 
-  const padPx = 46;
+  const padTop = 36;
+  const padBottom = 38;
+  const padSide = 38;
   const spanX = Math.max(2, maxX - minX);
   const spanZ = Math.max(2, maxZ - minZ);
-  const scale = Math.min((width - padPx * 2) / spanX, (height - padPx * 2) / spanZ);
+  const scale = Math.min(
+    (width - padSide * 2) / spanX,
+    (height - padTop - padBottom) / spanZ
+  );
   const offsetX = (width - spanX * scale) / 2 - minX * scale;
-  const offsetZ = (height - spanZ * scale) / 2 - minZ * scale;
+  const offsetZ = padTop + (height - padTop - padBottom - spanZ * scale) / 2 - minZ * scale;
 
   const toX = (x: number) => offsetX + x * scale;
   const toY = (z: number) => offsetZ + z * scale;
@@ -303,9 +308,37 @@ export function renderBlankFloorPlanSvg(
     })
     .join('');
 
-  // Pièces avec nom, dimensions et surface
+  // Découpe un nom de pièce en 1 ou 2 lignes courtes adaptées à la largeur disponible (en px)
+  const wrapRoomLabel = (name: string, maxPx: number, fontSize: number): string[] => {
+    const charW = fontSize * 0.56;
+    const maxChars = Math.max(4, Math.floor((maxPx - 8) / charW));
+    if (name.length <= maxChars) return [name];
+    // Couper de préférence sur " / " ou un espace proche du milieu
+    const clean = name.replace(/\s*\/\s*/g, ' / ');
+    const words = clean.split(/\s+/);
+    if (words.length === 1) {
+      return [name.slice(0, Math.max(3, maxChars - 1)) + '…'];
+    }
+    let line1 = '';
+    let line2 = '';
+    for (const w of words) {
+      if (!line1) {
+        line1 = w;
+      } else if ((line1 + ' ' + w).length <= maxChars && !line2) {
+        line1 += ' ' + w;
+      } else {
+        line2 = line2 ? line2 + ' ' + w : w;
+      }
+    }
+    if (line1.length > maxChars) line1 = line1.slice(0, Math.max(3, maxChars - 1)) + '…';
+    if (line2.length > maxChars) line2 = line2.slice(0, Math.max(3, maxChars - 1)) + '…';
+    return line2 ? [line1, line2] : [line1];
+  };
+
+  // Pièces avec nom ajusté à la largeur, clipPath strict et surface
+  const roomClipDefs: string[] = [];
   const roomRects = rooms
-    .map((rm) => {
+    .map((rm, idx) => {
       const x = toX(rm.x - rm.width / 2);
       const y = toY(rm.z - rm.depth / 2);
       const w = rm.width * scale;
@@ -314,33 +347,64 @@ export function renderBlankFloorPlanSvg(
       const fill = rm.heated ? ROOM_FILL_COLORS[rm.type] || '#f8fafc' : '#e2e8f0';
       const cx = x + w / 2;
       const cy = y + h / 2;
-      const showDims = w > 72 && h > 42;
+      const clipId = `rmclip_${floorIndex}_${idx}`;
+      roomClipDefs.push(
+        `<clipPath id="${clipId}"><rect x="${(x + 1.5).toFixed(1)}" y="${(y + 1.5).toFixed(
+          1
+        )}" width="${Math.max(2, w - 3).toFixed(1)}" height="${Math.max(2, h - 3).toFixed(
+          1
+        )}" /></clipPath>`
+      );
+
+      const titleFont = w < 44 ? 6.8 : w < 66 ? 7.6 : w < 95 ? 8.6 : 9.6;
+      const subFont = w < 44 ? 6.5 : w < 66 ? 7.4 : 8.4;
+      const lines = wrapRoomLabel(rm.name, w, titleFont);
+      const showDims = w >= 66 && h >= 44;
+      const totalBlockH =
+        lines.length * (titleFont + 1.5) + (subFont + 2) + (showDims ? subFont + 1 : 0);
+      let curY = cy - totalBlockH / 2 + titleFont;
+
+      const titleSvg = lines
+        .map((ln) => {
+          const t = `<text x="${cx.toFixed(1)}" y="${curY.toFixed(
+            1
+          )}" text-anchor="middle" fill="#0f172a" font-size="${titleFont}" font-weight="700" font-family="system-ui, sans-serif">${escHtml(
+            ln
+          )}</text>`;
+          curY += titleFont + 1.5;
+          return t;
+        })
+        .join('');
+
+      const areaSvg = `<text x="${cx.toFixed(1)}" y="${(curY + 0.5).toFixed(
+        1
+      )}" text-anchor="middle" fill="#334155" font-size="${subFont}" font-weight="600" font-family="system-ui, sans-serif">${fmt(
+        area,
+        1
+      )} m²</text>`;
+
+      const dimsSvg = showDims
+        ? `<text x="${cx.toFixed(1)}" y="${(curY + subFont + 2).toFixed(
+            1
+          )}" text-anchor="middle" fill="#64748b" font-size="${Math.max(
+            6.5,
+            subFont - 1
+          )}" font-family="system-ui, sans-serif">${fmt(rm.width, 1)} × ${fmt(
+            rm.depth,
+            1
+          )} m</text>`
+        : '';
+
       return `
         <g>
           <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(
             1
-          )}" fill="${fill}" fill-opacity="0.72" stroke="#334155" stroke-width="1.3" />
-          <text x="${cx.toFixed(1)}" y="${(cy - (showDims ? 6 : 1)).toFixed(
-            1
-          )}" text-anchor="middle" fill="#0f172a" font-size="${
-            w < 60 ? '8.5' : '10.5'
-          }" font-weight="700" font-family="system-ui, sans-serif">${escHtml(rm.name)}</text>
-          <text x="${cx.toFixed(1)}" y="${(cy + (showDims ? 7 : 10)).toFixed(
-            1
-          )}" text-anchor="middle" fill="#334155" font-size="9.5" font-weight="600" font-family="system-ui, sans-serif">${fmt(
-            area,
-            1
-          )} m²</text>
-          ${
-            showDims
-              ? `<text x="${cx.toFixed(1)}" y="${(cy + 19).toFixed(
-                  1
-                )}" text-anchor="middle" fill="#64748b" font-size="8" font-family="system-ui, sans-serif">${fmt(
-                  rm.width,
-                  1
-                )} × ${fmt(rm.depth, 1)} m</text>`
-              : ''
-          }
+          )}" fill="${fill}" fill-opacity="0.76" stroke="#334155" stroke-width="1.2" />
+          <g clip-path="url(#${clipId})">
+            ${titleSvg}
+            ${areaSvg}
+            ${dimsSvg}
+          </g>
         </g>`;
     })
     .join('');
@@ -431,12 +495,13 @@ export function renderBlankFloorPlanSvg(
   // Boussole Nord (orientée selon scenario.orientationDeg : 0° => Nord en haut du plan)
   const orient = scenario.orientationDeg ?? 0;
   const nAngleRad = (-orient * Math.PI) / 180;
-  const nCx = width - 32;
-  const nCy = 32;
-  const nDx = Math.sin(nAngleRad) * 14;
-  const nDy = -Math.cos(nAngleRad) * 14;
+  const nCx = width - 24;
+  const nCy = 22;
+  const nDx = Math.sin(nAngleRad) * 11;
+  const nDy = -Math.cos(nAngleRad) * 11;
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" style="width:100%;height:auto;display:block;background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;">
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" style="width:100%;height:auto;display:block;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;">
+    <defs>${roomClipDefs.join('')}</defs>
     ${volRects}
     ${roomRects}
     ${doorMarkup}
@@ -444,24 +509,24 @@ export function renderBlankFloorPlanSvg(
     ${dimMarkup}
     <!-- Boussole Nord réel -->
     <g transform="translate(${nCx},${nCy})">
-      <circle cx="0" cy="0" r="20" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2" />
+      <circle cx="0" cy="0" r="16" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.1" />
       <line x1="${(-nDx * 0.6).toFixed(1)}" y1="${(-nDy * 0.6).toFixed(1)}" x2="${nDx.toFixed(
         1
-      )}" y2="${nDy.toFixed(1)}" stroke="#dc2626" stroke-width="2.2" stroke-linecap="round" />
-      <circle cx="${nDx.toFixed(1)}" cy="${nDy.toFixed(1)}" r="2.8" fill="#dc2626" />
-      <text x="0" y="3.5" text-anchor="middle" fill="#0f172a" font-size="9.5" font-weight="800" font-family="system-ui, sans-serif">N</text>
+      )}" y2="${nDy.toFixed(1)}" stroke="#dc2626" stroke-width="2" stroke-linecap="round" />
+      <circle cx="${nDx.toFixed(1)}" cy="${nDy.toFixed(1)}" r="2.3" fill="#dc2626" />
+      <text x="0" y="3" text-anchor="middle" fill="#0f172a" font-size="8.5" font-weight="800" font-family="system-ui, sans-serif">N</text>
     </g>
-    <!-- Légende discrète -->
-    <g transform="translate(12, 12)" font-family="system-ui, sans-serif" font-size="8.5" fill="#475569">
-      <rect x="0" y="0" width="265" height="22" rx="5" fill="#ffffff" fill-opacity="0.92" stroke="#cbd5e1" stroke-width="0.9" />
-      <line x1="10" y1="11" x2="24" y2="11" stroke="#d97706" stroke-width="2.5" />
-      <text x="29" y="14">Porte</text>
-      <line x1="62" y1="11" x2="76" y2="11" stroke="#0284c7" stroke-width="2.5" stroke-dasharray="3,2" />
-      <text x="81" y="14">Passage ouvert</text>
-      <circle cx="155" cy="11" r="4.5" fill="#0d9488" />
-      <text x="164" y="14">VMC Extr.</text>
-      <circle cx="215" cy="11" r="4.5" fill="#0284c7" />
-      <text x="224" y="14">VMC Insuf.</text>
+    <!-- Légende compacte -->
+    <g transform="translate(8, 7)" font-family="system-ui, sans-serif" font-size="7.5" fill="#475569">
+      <rect x="0" y="0" width="234" height="19" rx="4" fill="#ffffff" fill-opacity="0.94" stroke="#cbd5e1" stroke-width="0.8" />
+      <line x1="7" y1="9.5" x2="18" y2="9.5" stroke="#d97706" stroke-width="2.2" />
+      <text x="22" y="12">Porte</text>
+      <line x1="50" y1="9.5" x2="61" y2="9.5" stroke="#0284c7" stroke-width="2.2" stroke-dasharray="3,2" />
+      <text x="65" y="12">Ouvert</text>
+      <circle cx="104" cy="9.5" r="3.8" fill="#0d9488" />
+      <text x="111" y="12">VMC Extr.</text>
+      <circle cx="163" cy="9.5" r="3.8" fill="#0284c7" />
+      <text x="170" y="12">VMC Insuf.</text>
     </g>
   </svg>`;
 }
@@ -470,27 +535,29 @@ export function renderBlankFloorPlanSvg(
  * Rend une carte de vue 3D (PNG Three.js ou fallback SVG) avec overlay vectoriel des repères d'ouvrants O1..On.
  */
 function renderCaptured3DViewCard(view: Captured3DView): string {
+  const vh = 57.143; // ratio 480 / 840 * 100
   const pinsSvg =
     view.pins.length > 0
-      ? `<svg class="view3d-overlay" viewBox="0 0 100 60.714" preserveAspectRatio="none">
+      ? `<svg class="view3d-overlay" viewBox="0 0 100 ${vh}" preserveAspectRatio="none">
           ${view.pins
             .map((p) => {
               const tx = p.xPct;
-              const ty = (p.yPct / 100) * 60.714;
+              const ty = (p.yPct / 100) * vh;
               const lx = p.labelXPct;
-              const ly = (p.labelYPct / 100) * 60.714;
+              const ly = (p.labelYPct / 100) * vh;
               const pillColor = p.type === 'door' ? '#9a3412' : '#0284c7';
+              const pillW = p.code.length >= 3 ? 6.6 : 5.6;
               return `
                 <line x1="${tx.toFixed(2)}" y1="${ty.toFixed(2)}" x2="${lx.toFixed(2)}" y2="${ly.toFixed(
                 2
               )}" stroke="#0f172a" stroke-width="0.45" />
-                <circle cx="${tx.toFixed(2)}" cy="${ty.toFixed(2)}" r="0.85" fill="#ffffff" stroke="#0f172a" stroke-width="0.45" />
-                <rect x="${(lx - 3.0).toFixed(2)}" y="${(ly - 2.1).toFixed(
+                <circle cx="${tx.toFixed(2)}" cy="${ty.toFixed(2)}" r="0.8" fill="#ffffff" stroke="#0f172a" stroke-width="0.45" />
+                <rect x="${(lx - pillW / 2).toFixed(2)}" y="${(ly - 2.0).toFixed(
                 2
-              )}" width="6.0" height="4.2" rx="1.8" fill="${pillColor}" stroke="#ffffff" stroke-width="0.45" />
-                <text x="${lx.toFixed(2)}" y="${(ly + 1.15).toFixed(
+              )}" width="${pillW.toFixed(1)}" height="4.0" rx="1.8" fill="${pillColor}" stroke="#ffffff" stroke-width="0.42" />
+                <text x="${lx.toFixed(2)}" y="${(ly + 1.05).toFixed(
                 2
-              )}" text-anchor="middle" fill="#ffffff" font-size="2.7" font-weight="800" font-family="system-ui, sans-serif">${escHtml(
+              )}" text-anchor="middle" fill="#ffffff" font-size="2.55" font-weight="800" font-family="system-ui, sans-serif">${escHtml(
                 p.code
               )}</text>`;
             })
@@ -659,18 +726,12 @@ export function buildContractorDossierHtml(
   const getFloorCeilingAccess = (floorIdx: FloorIndex): CeilingAccessType =>
     pacLayout.floors[floorIdx]?.ceilingAccess ?? 'none';
 
-  // Contraintes & équipements existants (Section 4)
+  // Contraintes & équipements existants (Section 4 — installation existante uniquement, hors projets futurs)
   const pvOpts = { ...DEFAULT_MONTHLY_PV_OPTIONS, ...(scenario.monthlyPvOptions ?? {}) };
-  const currentHeatingLabel =
-    scenario.heatPump.systemType === 'boiler_condensing'
-      ? 'Chaudière gaz à condensation (chauffage existant)'
-      : 'Projet / Équipement PAC Air-Air réversible';
-  const dhwLabel =
-    pvOpts.dhwSolarControl === 'solar_router'
-      ? 'Ballon électrique / CET avec routeur solaire'
-      : pvOpts.dhwSolarControl === 'timer_midday'
-      ? 'Ballon électrique / CET programmé en plage solaire (11h–16h)'
-      : 'Production ECS existante (chaudière gaz ou ballon heures creuses)';
+  const currentHeatingLabel = 'Chaudière gaz à condensation (installation existante)';
+  const dhwLabel = pvOpts.includeGasDhw
+    ? 'Production ECS par chaudière gaz existante'
+    : 'Ballon ECS existant (indépendant de la chaudière)';
 
   // Section 5 : fiches détaillées par surface (coupe + mini-vue maison + tableau couches)
   const surfaceCardsHtml = indexedSurfaces
@@ -801,22 +862,26 @@ export function buildContractorDossierHtml(
     })
     .join('');
 
-  // Plans 2D vierges d'unités PAC par étage (RDC + R+1 si présent)
+  // Plans 2D vierges d'unités PAC par étage (côte à côte si 2 étages pour un cadrage A4 optimal)
   const floorsToRender: FloorIndex[] = hasR1 ? [0, 1] : [0];
-  const floorPlansHtml = floorsToRender
-    .map((fl) => {
-      const flLabel = fl === 0 ? 'Rez-de-chaussée (RDC)' : 'Étage (R+1)';
-      const flAccess = CEILING_ACCESS_LABELS[getFloorCeilingAccess(fl)];
-      const svg = renderBlankFloorPlanSvg(scenario, report, pacLayout, fl, 680, 380);
-      return `<div class="plan-block">
-        <div class="plan-header">
-          <strong>${flLabel}</strong>
-          <span class="plan-access">Accès combles / faux-plafond : ${escHtml(flAccess)}</span>
-        </div>
-        ${svg}
-      </div>`;
-    })
-    .join('');
+  const planSvgW = hasR1 ? 350 : 660;
+  const planSvgH = hasR1 ? 320 : 320;
+  const floorPlansHtml = `<div class="${hasR1 ? 'plans-grid' : 'plans-single'}">
+    ${floorsToRender
+      .map((fl) => {
+        const flLabel = fl === 0 ? 'Rez-de-chaussée (RDC)' : 'Étage (R+1)';
+        const flAccess = CEILING_ACCESS_LABELS[getFloorCeilingAccess(fl)];
+        const svg = renderBlankFloorPlanSvg(scenario, report, pacLayout, fl, planSvgW, planSvgH);
+        return `<div class="plan-block">
+          <div class="plan-header">
+            <strong>${flLabel}</strong>
+            <span class="plan-access">${escHtml(flAccess)}</span>
+          </div>
+          ${svg}
+        </div>`;
+      })
+      .join('')}
+  </div>`;
 
   // Tableau des pièces
   const roomRowsHtml = pacLayout.rooms
@@ -951,7 +1016,7 @@ export function buildContractorDossierHtml(
   <meta charset="UTF-8" />
   <title>Dossier Technique Bâti — ${escHtml(scenario.name)} (Entreprise PAC)</title>
   <style>
-    @page { size: A4; margin: 13mm 12mm 14mm 12mm; }
+    @page { size: A4 portrait; margin: 11mm 11mm 12mm 11mm; }
     * { box-sizing: border-box; }
     body {
       margin: 0;
@@ -959,8 +1024,8 @@ export function buildContractorDossierHtml(
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       color: #0f172a;
       background: #f1f5f9;
-      font-size: 10pt;
-      line-height: 1.42;
+      font-size: 9.2pt;
+      line-height: 1.36;
     }
     .print-toolbar {
       position: sticky;
@@ -987,112 +1052,130 @@ export function buildContractorDossierHtml(
     }
     .print-toolbar button:hover { background: #34d399; }
     .page-container {
-      max-width: 960px;
-      margin: 18px auto 40px auto;
+      max-width: 920px;
+      margin: 16px auto 36px auto;
       background: #ffffff;
-      padding: 28px 32px;
+      padding: 24px 28px;
       border-radius: 12px;
       box-shadow: 0 12px 32px rgba(15, 23, 42, 0.10);
     }
     .doc-header {
-      border-bottom: 2.5px solid #0f172a;
-      padding-bottom: 14px;
-      margin-bottom: 18px;
+      border-bottom: 2px solid #0f172a;
+      padding-bottom: 9px;
+      margin-bottom: 10px;
       display: flex;
       justify-content: space-between;
       align-items: flex-end;
-      gap: 16px;
+      gap: 14px;
     }
     .doc-kicker {
-      font-size: 8.5pt;
+      font-size: 8pt;
       font-weight: 800;
       text-transform: uppercase;
       letter-spacing: 0.08em;
       color: #0369a1;
-      margin-bottom: 4px;
+      margin-bottom: 2px;
     }
     h1 {
       margin: 0;
-      font-size: 19pt;
+      font-size: 16.5pt;
       line-height: 1.15;
       color: #0f172a;
     }
     .doc-subtitle {
-      margin: 6px 0 0 0;
+      margin: 3px 0 0 0;
       color: #475569;
-      font-size: 9.5pt;
+      font-size: 8.8pt;
     }
     .doc-meta-box {
       text-align: right;
-      font-size: 8.5pt;
+      font-size: 8pt;
       color: #334155;
       white-space: nowrap;
+      line-height: 1.38;
     }
     .scope-notice {
       background: #f0f9ff;
       border: 1px solid #7dd3fc;
       border-left: 4px solid #0284c7;
-      border-radius: 8px;
-      padding: 9px 13px;
-      font-size: 9pt;
+      border-radius: 7px;
+      padding: 7px 11px;
+      font-size: 8.3pt;
       color: #0c4a6e;
-      margin-bottom: 18px;
+      margin-bottom: 11px;
     }
     h2 {
-      font-size: 13pt;
-      margin: 24px 0 10px 0;
-      padding-bottom: 5px;
+      font-size: 11.8pt;
+      margin: 14px 0 7px 0;
+      padding-bottom: 4px;
       border-bottom: 1.5px solid #cbd5e1;
       color: #0f172a;
       page-break-after: avoid;
       break-after: avoid;
     }
+    h2.first-on-page {
+      margin-top: 0;
+    }
     h3 {
-      font-size: 10.5pt;
-      margin: 14px 0 7px 0;
+      font-size: 9.6pt;
+      margin: 10px 0 5px 0;
       color: #1e293b;
       page-break-after: avoid;
       break-after: avoid;
     }
+    .keep-together {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
     .kpi-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 10px;
-      margin: 12px 0 16px 0;
+      display: flex;
+      gap: 8px;
+      margin: 8px 0 10px 0;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .kpi-card {
+      flex: 1;
+      min-width: 0;
       background: #f8fafc;
       border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      padding: 10px 12px;
+      border-radius: 7px;
+      padding: 7px 9px;
     }
     .kpi-label {
-      font-size: 7.8pt;
+      font-size: 7.2pt;
       text-transform: uppercase;
       letter-spacing: 0.04em;
       color: #64748b;
       font-weight: 700;
     }
     .kpi-val {
-      font-size: 14pt;
+      font-size: 12.2pt;
       font-weight: 800;
       color: #0f172a;
       margin-top: 2px;
+      line-height: 1.18;
     }
     .kpi-sub {
-      font-size: 8pt;
+      font-size: 7.4pt;
       color: #475569;
       margin-top: 2px;
     }
     table {
       width: 100%;
       border-collapse: collapse;
-      margin: 8px 0 14px 0;
-      font-size: 8.6pt;
+      margin: 5px 0 10px 0;
+      font-size: 8.1pt;
+    }
+    thead { display: table-header-group; }
+    tfoot { display: table-footer-group; }
+    tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     th, td {
       border: 1px solid #cbd5e1;
-      padding: 5px 7px;
+      padding: 4px 6px;
       text-align: left;
       vertical-align: top;
     }
@@ -1100,15 +1183,22 @@ export function buildContractorDossierHtml(
       background: #f1f5f9;
       color: #0f172a;
       font-weight: 700;
-      font-size: 8pt;
+      font-size: 7.6pt;
     }
     td.num, th.num {
       text-align: right;
       white-space: nowrap;
       font-variant-numeric: tabular-nums;
     }
-    .layer-sub {
+    .openings-table {
       font-size: 7.6pt;
+      line-height: 1.26;
+    }
+    .openings-table th, .openings-table td {
+      padding: 3.5px 5px;
+    }
+    .layer-sub {
+      font-size: 7.1pt;
       color: #64748b;
       margin-top: 1px;
     }
@@ -1122,8 +1212,8 @@ export function buildContractorDossierHtml(
       color: #166534;
       border: 1px solid #86efac;
       border-radius: 4px;
-      padding: 1px 6px;
-      font-size: 7.8pt;
+      padding: 1px 5px;
+      font-size: 7.4pt;
       font-weight: 700;
     }
     .tag-unheated {
@@ -1132,42 +1222,47 @@ export function buildContractorDossierHtml(
       color: #475569;
       border: 1px solid #cbd5e1;
       border-radius: 4px;
-      padding: 1px 6px;
-      font-size: 7.8pt;
+      padding: 1px 5px;
+      font-size: 7.4pt;
       font-weight: 700;
     }
+    /* Flex au lieu de Grid pour éviter la coupure Safari/WebKit en milieu de bloc à l'impression */
     .two-col {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      margin: 10px 0 14px 0;
+      display: flex;
+      align-items: stretch;
+      gap: 10px;
+      margin: 6px 0 10px 0;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .info-panel {
+      flex: 1;
+      min-width: 0;
       background: #f8fafc;
       border: 1px solid #cbd5e1;
-      border-radius: 9px;
-      padding: 11px 14px;
+      border-radius: 8px;
+      padding: 8px 11px;
       break-inside: avoid;
       page-break-inside: avoid;
     }
     .info-panel h3 {
-      margin-top: 0;
-      font-size: 9.8pt;
+      margin: 0 0 5px 0;
+      font-size: 9pt;
       border-bottom: 1px solid #e2e8f0;
-      padding-bottom: 4px;
+      padding-bottom: 3px;
     }
     .info-list {
       margin: 0;
       padding: 0;
       list-style: none;
-      font-size: 8.8pt;
+      font-size: 8.1pt;
     }
     .info-list li {
-      padding: 3.5px 0;
+      padding: 2.5px 0;
       border-bottom: 1px dashed #e2e8f0;
       display: flex;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px;
     }
     .info-list li:last-child { border-bottom: none; }
     .info-list .k { color: #475569; }
@@ -1175,37 +1270,39 @@ export function buildContractorDossierHtml(
 
     /* Vues 3D */
     .views3d-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      margin: 10px 0 16px 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 7px 0 10px 0;
     }
     .view3d-card {
+      flex: 1 1 calc(50% - 6px);
+      max-width: calc(50% - 5px);
       border: 1px solid #cbd5e1;
-      border-radius: 9px;
+      border-radius: 8px;
       overflow: hidden;
       background: #ffffff;
       break-inside: avoid;
       page-break-inside: avoid;
     }
     .view3d-header {
-      padding: 6px 10px;
+      padding: 5px 9px;
       background: #f8fafc;
       border-bottom: 1px solid #e2e8f0;
     }
     .view3d-title {
-      font-size: 9pt;
+      font-size: 8.5pt;
       font-weight: 800;
       color: #0f172a;
     }
     .view3d-sub {
-      font-size: 7.6pt;
+      font-size: 7.2pt;
       color: #64748b;
     }
     .view3d-frame {
       position: relative;
       width: 100%;
-      aspect-ratio: 840 / 510;
+      aspect-ratio: 840 / 480;
       background: #eef4fb;
     }
     .view3d-img {
@@ -1222,21 +1319,36 @@ export function buildContractorDossierHtml(
       pointer-events: none;
     }
 
-    /* Plan 2D */
+    /* Plans 2D */
+    .plans-grid {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin: 6px 0 10px 0;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .plans-grid .plan-block {
+      flex: 1;
+      min-width: 0;
+      margin: 0;
+    }
+    .plans-single .plan-block {
+      margin: 6px 0 10px 0;
+    }
     .plan-block {
-      margin: 10px 0 16px 0;
       break-inside: avoid;
       page-break-inside: avoid;
     }
     .plan-header {
       display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      margin-bottom: 5px;
-      font-size: 9.2pt;
+      flex-direction: column;
+      gap: 1px;
+      margin-bottom: 4px;
+      font-size: 8.6pt;
     }
     .plan-access {
-      font-size: 8.2pt;
+      font-size: 7.3pt;
       color: #0369a1;
       font-weight: 600;
     }
@@ -1244,9 +1356,9 @@ export function buildContractorDossierHtml(
     /* Fiches Surfaces */
     .surface-card {
       border: 1.2px solid #cbd5e1;
-      border-radius: 10px;
-      padding: 12px 14px;
-      margin-bottom: 14px;
+      border-radius: 9px;
+      padding: 10px 12px;
+      margin-bottom: 11px;
       background: #ffffff;
       break-inside: avoid;
       page-break-inside: avoid;
@@ -1256,14 +1368,14 @@ export function buildContractorDossierHtml(
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
-      gap: 8px;
-      padding-bottom: 7px;
+      gap: 6px;
+      padding-bottom: 6px;
       border-bottom: 1px solid #e2e8f0;
     }
     .surface-title-row {
       display: flex;
       align-items: center;
-      gap: 7px;
+      gap: 6px;
       flex-wrap: wrap;
     }
     .code-pill {
@@ -1271,42 +1383,42 @@ export function buildContractorDossierHtml(
       background: #0f172a;
       color: #ffffff;
       font-weight: 800;
-      font-size: 8.8pt;
-      padding: 2px 8px;
+      font-size: 8.2pt;
+      padding: 1.5px 7px;
       border-radius: 999px;
     }
     .code-pill.sm {
-      font-size: 7.8pt;
-      padding: 1px 6px;
+      font-size: 7.4pt;
+      padding: 1px 5.5px;
     }
     .code-pill.opening-pill {
       background: #0284c7;
     }
     .cat-badge {
       display: inline-block;
-      font-size: 7.8pt;
+      font-size: 7.4pt;
       font-weight: 700;
-      padding: 2px 7px;
-      border-radius: 5px;
+      padding: 1.5px 6px;
+      border-radius: 4px;
     }
     .badge-wall { background: #ffedd5; color: #9a3412; border: 1px solid #fdba74; }
     .badge-roof { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
     .badge-floor { background: #ede9fe; color: #5b21b6; border: 1px solid #c4b5fd; }
     .surface-name {
-      font-size: 10.2pt;
+      font-size: 9.6pt;
       font-weight: 800;
       color: #0f172a;
     }
     .surface-kpis {
       display: flex;
-      gap: 6px;
+      gap: 5px;
       flex-wrap: wrap;
     }
     .kpi-chip {
-      font-size: 8pt;
+      font-size: 7.6pt;
       font-weight: 700;
-      padding: 2px 8px;
-      border-radius: 5px;
+      padding: 1.5px 7px;
+      border-radius: 4px;
       background: #f1f5f9;
       color: #1e293b;
       border: 1px solid #cbd5e1;
@@ -1316,23 +1428,30 @@ export function buildContractorDossierHtml(
     .surface-meta {
       display: flex;
       flex-wrap: wrap;
-      gap: 6px 16px;
-      font-size: 8.3pt;
+      gap: 4px 14px;
+      font-size: 7.9pt;
       color: #334155;
-      margin: 7px 0 9px 0;
+      margin: 5px 0 7px 0;
     }
     .surface-visuals {
-      display: grid;
-      grid-template-columns: 1.75fr 1fr;
-      gap: 10px;
-      align-items: start;
-      margin-bottom: 8px;
+      display: flex;
+      gap: 9px;
+      align-items: flex-start;
+      margin-bottom: 6px;
+    }
+    .vis-section {
+      flex: 1.75;
+      min-width: 0;
+    }
+    .vis-locator {
+      flex: 1;
+      min-width: 0;
     }
     .vis-caption {
-      font-size: 7.8pt;
+      font-size: 7.3pt;
       font-weight: 700;
       color: #475569;
-      margin-bottom: 4px;
+      margin-bottom: 3px;
       text-transform: uppercase;
       letter-spacing: 0.03em;
     }
@@ -1341,27 +1460,30 @@ export function buildContractorDossierHtml(
       height: auto;
     }
     .layers-table {
-      margin: 4px 0 0 0;
-      font-size: 8.2pt;
+      margin: 3px 0 0 0;
+      font-size: 7.8pt;
+    }
+    .layers-table th, .layers-table td {
+      padding: 3.5px 6px;
     }
     .swatch {
       display: inline-block;
-      width: 10px;
-      height: 10px;
+      width: 9px;
+      height: 9px;
       border-radius: 2px;
       border: 1px solid #475569;
       vertical-align: middle;
-      margin-right: 5px;
+      margin-right: 4px;
     }
     .page-break {
       page-break-before: always;
       break-before: page;
     }
     .footer-note {
-      margin-top: 24px;
-      padding-top: 10px;
+      margin-top: 14px;
+      padding-top: 8px;
       border-top: 1px solid #cbd5e1;
-      font-size: 8pt;
+      font-size: 7.6pt;
       color: #64748b;
       text-align: center;
     }
@@ -1372,6 +1494,7 @@ export function buildContractorDossierHtml(
         margin: 0;
         padding: 0;
         max-width: none;
+        width: 100%;
         box-shadow: none;
         border-radius: 0;
       }
@@ -1386,7 +1509,7 @@ export function buildContractorDossierHtml(
   <div class="print-toolbar">
     <div>
       <strong>Dossier Technique Bâti — Entreprise PAC</strong>
-      <span style="opacity:0.75;margin-left:10px;font-size:12px;">${escHtml(scenario.name)} · Données constructives &amp; 3D (sans pertes en Watts)</span>
+      <span style="opacity:0.75;margin-left:10px;font-size:12px;">${escHtml(scenario.name)} · Relevé descriptif du bâti &amp; vues 3D</span>
     </div>
     <button onclick="window.print()">Imprimer / Enregistrer en PDF</button>
   </div>
@@ -1415,7 +1538,7 @@ export function buildContractorDossierHtml(
     </div>
 
     <div class="scope-notice">
-      <strong>Objet du document :</strong> Ce dossier rassemble les relevés géométriques, la composition couche par couche des parois isolées (caractéristiques intrinsèques λ, R, U), l’inventaire des ouvrants repérés sur vues 3D, les plans des pièces et les contraintes techniques de pose. <strong>Aucun bilan de déperditions en Watts ni dimensionnement de puissance PAC n’est inclus</strong>, afin de laisser le bureau d’études / l’installateur RGE réaliser son propre calcul réglementaire.
+      <strong>Objet du document :</strong> Relevé géométrique et descriptif constructif de l’habitation : composition couche par couche des parois isolées (caractéristiques intrinsèques λ, R, U), inventaire des ouvrants repérés sur vues 3D, plans des pièces, ventilation et cahier des charges technique pour étude et chiffrage d’une pompe à chaleur.
     </div>
 
     <!-- ============================================================
@@ -1478,6 +1601,7 @@ export function buildContractorDossierHtml(
     <!-- ============================================================
          SECTION 2 : VENTILATION, ÉTANCHÉITÉ & PONTS THERMIQUES
     ============================================================ -->
+    <section class="keep-together">
     <h2>2. Ventilation, Étanchéité à l’Air &amp; Ponts Thermiques</h2>
     <div class="two-col">
       <div class="info-panel">
@@ -1537,20 +1661,21 @@ export function buildContractorDossierHtml(
         </ul>
       </div>
     </div>
+    </section>
 
     <!-- ============================================================
          SECTION 3 : PLAN 2D DES PIÈCES (VIERGE PAC) & TABLEAU DES PIÈCES
     ============================================================ -->
     <div class="page-break"></div>
-    <h2>3. Plan des Pièces par Étage (Vierge d’Unités PAC) &amp; Tableau des Volumes</h2>
-    <p style="font-size:8.8pt;color:#475569;margin-top:0;">
-      Les plans ci-dessous présentent la distribution des pièces, leurs surfaces, les portes/passages intérieurs et les bouches VMC existantes, <strong>sans aucune pré-implantation d’unités PAC</strong> afin de laisser libre choix technique à l’installateur.
+    <h2 class="first-on-page">3. Plan des Pièces par Étage &amp; Tableau des Volumes</h2>
+    <p style="font-size:8.2pt;color:#475569;margin:0 0 6px 0;">
+      Distribution des pièces par niveau avec dimensions, surfaces, portes et passages intérieurs, bouches VMC existantes et nature des accès combles / faux-plafonds.
     </p>
 
     ${floorPlansHtml}
 
     <h3>Tableau récapitulatif des pièces &amp; accès plafonds</h3>
-    <table>
+    <table class="openings-table">
       <thead>
         <tr>
           <th>Pièce</th>
@@ -1571,6 +1696,7 @@ export function buildContractorDossierHtml(
     <!-- ============================================================
          SECTION 4 : CAHIER DES CHARGES & CONTRAINTES TECHNIQUES DE POSE
     ============================================================ -->
+    <section class="keep-together">
     <h2>4. Cahier des Charges Confort, Existant &amp; Contraintes Techniques de Pose</h2>
     <div class="two-col">
       <div class="info-panel">
@@ -1600,20 +1726,13 @@ export function buildContractorDossierHtml(
       <div class="info-panel">
         <h3>Existant, alimentation électrique &amp; passage réseaux</h3>
         <ul class="info-list">
-          <li><span class="k">Chauffage actuel / référence</span><span class="v">${escHtml(
+          <li><span class="k">Chauffage existant</span><span class="v">${escHtml(
             currentHeatingLabel
           )}</span></li>
-          <li><span class="k">Production ECS</span><span class="v">${escHtml(dhwLabel)}</span></li>
-          <li><span class="k">Alimentation électrique</span><span class="v">Monophasé 230 V · Abonnement ${
-            pvOpts.elecPowerKvaPacMode
+          <li><span class="k">Production ECS existante</span><span class="v">${escHtml(dhwLabel)}</span></li>
+          <li><span class="k">Alimentation électrique existante</span><span class="v">Monophasé 230 V · Abonnement ${
+            pvOpts.elecPowerKvaGasMode
           } kVA</span></li>
-          <li><span class="k">Photovoltaïque / Batterie</span><span class="v">${
-            pvOpts.pvPowerKWp > 0
-              ? `Projet / Existant ${fmt(pvOpts.pvPowerKWp, 1)} kWc${
-                  pvOpts.batteryCapacityKWh > 0 ? ` + batterie ${pvOpts.batteryCapacityKWh} kWh` : ''
-                }`
-              : 'Aucun'
-          }</span></li>
           <li><span class="k">Accès plafond RDC</span><span class="v">${escHtml(
             CEILING_ACCESS_LABELS[getFloorCeilingAccess(0)]
           )}</span></li>
@@ -1627,13 +1746,14 @@ export function buildContractorDossierHtml(
         </ul>
       </div>
     </div>
+    </section>
 
     <!-- ============================================================
          SECTION 5 : CATALOGUE COMPLET DES SURFACES EXTÉRIEURES / DÉPERDITIVES
     ============================================================ -->
     <div class="page-break"></div>
-    <h2>5. Détail des Surfaces Extérieures &amp; Déperditives (${indexedSurfaces.length} Parois)</h2>
-    <p style="font-size:8.8pt;color:#475569;margin-top:0;">
+    <h2 class="first-on-page">5. Détail des Surfaces Extérieures &amp; Déperditives (${indexedSurfaces.length} Parois)</h2>
+    <p style="font-size:8.2pt;color:#475569;margin:0 0 6px 0;">
       Chaque paroi ci-dessous présente sa composition complète couche par couche (Intérieur → Extérieur), son schéma de coupe à l’échelle, sa localisation exacte en surbrillance sur la maison 3D et ses propriétés thermiques intrinsèques (R et U).
     </p>
 
@@ -1658,29 +1778,31 @@ export function buildContractorDossierHtml(
       </tbody>
     </table>
 
-    <h3>Fiches détaillées couche par couche, coupes &amp; repérage maison</h3>
+    <div class="page-break"></div>
+    <h3 style="margin-top:0;">Fiches détaillées couche par couche, coupes &amp; repérage maison</h3>
     ${surfaceCardsHtml}
 
     <!-- ============================================================
          SECTION 6 : CATALOGUE COMPLET DES OUVRANTS & VUES 3D REPÉRÉES
     ============================================================ -->
     <div class="page-break"></div>
-    <h2>6. Inventaire des Ouvrants (${enrichedOpenings.length}) &amp; Vues 3D Repérées</h2>
-    <p style="font-size:8.8pt;color:#475569;margin-top:0;">
+    <h2 class="first-on-page">6. Inventaire des Ouvrants (${enrichedOpenings.length}) &amp; Vues 3D Repérées</h2>
+    <p style="font-size:8.2pt;color:#475569;margin:0 0 8px 0;">
       Les vues 3D par façade ci-dessous sont générées directement depuis la maquette 3D de la maison ; chaque ouvrant est repéré par son code (<strong>O1</strong> à <strong>O${
         enrichedOpenings.length
-      }</strong>) correspondant au tableau détaillé.
+      }</strong>) correspondant au tableau détaillé page suivante.
     </p>
 
     <div class="views3d-grid">
       ${facadeViews.map(renderCaptured3DViewCard).join('')}
     </div>
 
-    <h3>Caractéristiques détaillées de tous les ouvrants</h3>
-    <table>
+    <div class="page-break"></div>
+    <h3 style="margin-top:0;">Caractéristiques détaillées de tous les ouvrants (${enrichedOpenings.length})</h3>
+    <table class="openings-table">
       <thead>
         <tr>
-          <th style="width:38px">Réf.</th>
+          <th style="width:36px">Réf.</th>
           <th>Désignation &amp; Paroi</th>
           <th>Orientation</th>
           <th>Type</th>
@@ -1704,27 +1826,29 @@ export function buildContractorDossierHtml(
       </tbody>
     </table>
 
-    <h3>Synthèse des surfaces vitrées par orientation</h3>
-    <table>
-      <thead>
-        <tr>
-          <th>Orientation</th>
-          <th class="num">Nombre d’ouvrants</th>
-          <th class="num">Surface totale</th>
-          <th class="num">U<sub>w</sub> moyen pondéré</th>
-          <th class="num">Facteur solaire S<sub>w</sub> moyen</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${openingOrientRowsHtml}
-      </tbody>
-    </table>
+    <section class="keep-together">
+      <h3>Synthèse des surfaces vitrées par orientation</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Orientation</th>
+            <th class="num">Nombre d’ouvrants</th>
+            <th class="num">Surface totale</th>
+            <th class="num">U<sub>w</sub> moyen pondéré</th>
+            <th class="num">Facteur solaire S<sub>w</sub> moyen</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${openingOrientRowsHtml}
+        </tbody>
+      </table>
 
-    <div class="footer-note">
-      ThermoMaison 3D — Dossier Descriptif du Bâti pour Entreprise PAC · Généré le ${escHtml(
-        nowStr
-      )} · Données géométriques, constructives et caractéristiques intrinsèques uniquement (sans calcul de déperditions en Watts).
-    </div>
+      <div class="footer-note">
+        Dossier Descriptif du Bâti — ${escHtml(scenario.name)} · Établi le ${escHtml(
+          nowStr
+        )} · Relevés géométriques, composition des parois et inventaire des ouvrants.
+      </div>
+    </section>
   </div>
 </body>
 </html>`;

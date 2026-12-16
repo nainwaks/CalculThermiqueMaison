@@ -56,7 +56,7 @@ describe('Dossier Technique Bâti — Entreprise PAC (sans pertes en Watts)', ()
     // Vérifier la présence des 6 sections
     expect(html).toContain('1. Fiche d’Identité Géométrique, Orientation &amp; Climat');
     expect(html).toContain('2. Ventilation, Étanchéité à l’Air &amp; Ponts Thermiques');
-    expect(html).toContain('3. Plan des Pièces par Étage (Vierge d’Unités PAC)');
+    expect(html).toContain('3. Plan des Pièces par Étage &amp; Tableau des Volumes');
     expect(html).toContain('4. Cahier des Charges Confort, Existant &amp; Contraintes Techniques de Pose');
     expect(html).toContain('5. Détail des Surfaces Extérieures &amp; Déperditives');
     expect(html).toContain('6. Inventaire des Ouvrants');
@@ -81,8 +81,12 @@ describe('Dossier Technique Bâti — Entreprise PAC (sans pertes en Watts)', ()
     const totalLossWStr = `${Math.round(report.totalLossW).toLocaleString('fr-FR')} W`;
     expect(html).not.toContain(totalLossWStr);
     expect(html).not.toContain(`${Math.round(report.totalLossW)} W`);
+    expect(html).toContain('Chaudière gaz à condensation');
+    expect(html).not.toContain('Photovoltaïque');
     expect(html).not.toContain('Puissance PAC recommandée');
     expect(html).not.toContain('Déperditions totales');
+    expect(html).not.toContain('Aucun bilan de déperditions');
+    expect(html).not.toContain('sans calcul de déperditions');
     expect(html).not.toMatch(/\b\d[\d\s]*\s*W\b(?!\/)/); // Aucun nombre suivi de " W" seul (hors W/m·K, W/m²·K, W/K)
   });
 });
