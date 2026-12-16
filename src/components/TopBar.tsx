@@ -3,6 +3,7 @@ import {
   BarChart3,
   Box,
   Check,
+  ClipboardList,
   Copy,
   Download,
   FileText,
@@ -22,6 +23,7 @@ import { HOUSE_TEMPLATES } from '../data/presets';
 import { ActiveTab, useHouseStore } from '../store/useHouseStore';
 import { computeScenarioReport } from '../engine/heatLoss';
 import { openPrintableWhitePaper } from '../engine/whitePaperGenerator';
+import { openPrintableContractorDossier } from '../engine/contractorDossierGenerator';
 
 export const TopBar: React.FC = () => {
   const {
@@ -325,6 +327,22 @@ export const TopBar: React.FC = () => {
             </>
           )}
         </div>
+
+        {/* Export Dossier Technique Bâti pour entreprise PAC (sans pertes W) */}
+        <button
+          onClick={() => {
+            const activeScen =
+              scenarios.find((s) => s.id === activeScenarioId) ?? scenarios[0];
+            if (!activeScen) return;
+            const rep = computeScenarioReport(activeScen, customMaterials);
+            openPrintableContractorDossier(activeScen, rep, customMaterials);
+          }}
+          title="Exporter le Dossier Bâti Entreprise PAC (parois couche par couche, coupes, ouvrants repérés en 3D, plans vierges — sans pertes en Watts)"
+          className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/35 text-xs font-medium transition-colors"
+        >
+          <ClipboardList className="w-3.5 h-3.5" />
+          <span className="hidden lg:inline">Dossier PAC</span>
+        </button>
 
         {/* Export White Paper PDF (sur la maison active) */}
         <button
