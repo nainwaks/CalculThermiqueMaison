@@ -1163,7 +1163,11 @@ export function buildContractorDossierHtml(
     }
     table {
       width: 100%;
-      border-collapse: collapse;
+      max-width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      border-top: 1px solid #cbd5e1;
+      border-left: 1px solid #cbd5e1;
       margin: 5px 0 10px 0;
       font-size: 8.1pt;
     }
@@ -1174,10 +1178,13 @@ export function buildContractorDossierHtml(
       page-break-inside: avoid;
     }
     th, td {
-      border: 1px solid #cbd5e1;
+      border: none;
+      border-right: 1px solid #cbd5e1;
+      border-bottom: 1px solid #cbd5e1;
       padding: 4px 6px;
       text-align: left;
       vertical-align: top;
+      overflow-wrap: break-word;
     }
     th {
       background: #f1f5f9;
@@ -1492,7 +1499,7 @@ export function buildContractorDossierHtml(
       .print-toolbar { display: none !important; }
       .page-container {
         margin: 0;
-        padding: 0;
+        padding: 0 2mm;
         max-width: none;
         width: 100%;
         box-shadow: none;
